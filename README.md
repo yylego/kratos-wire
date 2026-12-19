@@ -1,13 +1,17 @@
+<!-- TEMPLATE (EN) BEGIN: BADGES -->
+
 [![GitHub Workflow Status (branch)](https://img.shields.io/github/actions/workflow/status/yylego/kratos-wire/release.yml?branch=main&label=BUILD)](https://github.com/yylego/kratos-wire/actions/workflows/release.yml?query=branch%3Amain)
 [![GoDoc](https://pkg.go.dev/badge/github.com/yylego/kratos-wire)](https://pkg.go.dev/github.com/yylego/kratos-wire)
 [![Coverage Status](https://img.shields.io/coveralls/github/yylego/kratos-wire/main.svg)](https://coveralls.io/github/yylego/kratos-wire?branch=main)
-[![Supported Go Versions](https://img.shields.io/badge/Go-1.25+-lightgrey.svg)](https://go.dev/)
+[![Supported Go Versions](https://img.shields.io/badge/Go-1.26%2B-lightgrey.svg)](https://go.dev/)
 [![GitHub Release](https://img.shields.io/github/release/yylego/kratos-wire.svg)](https://github.com/yylego/kratos-wire/releases)
 [![Go Report Card](https://goreportcard.com/badge/github.com/yylego/kratos-wire)](https://goreportcard.com/report/github.com/yylego/kratos-wire)
 
+<!-- TEMPLATE (EN) CLOSE: BADGES -->
+
 # kratos-wire
 
-Fix Wire `-mod=mod` issue in Go workspace mode (go.work) with Kratos projects.
+Generate Wire injectors in Kratos apps with `go.work` active.
 
 ---
 
@@ -17,89 +21,63 @@ Fix Wire `-mod=mod` issue in Go workspace mode (go.work) with Kratos projects.
 
 [中文说明](README.zh.md)
 
-<!-- TEMPLATE (EN) END: LANGUAGE NAVIGATION -->
+<!-- TEMPLATE (EN) CLOSE: LANGUAGE NAVIGATION -->
 
-## Problem
+## Wire in Go workspaces
 
-When using Google Wire with Go workspace mode (go.work), `go generate ./...` fails:
+With `go.work` active, Google Wire can generate `wire_gen.go` on the first run. But when providers change and you run `go generate ./...`, Go rejects `-mod=mod` in workspace mode and leaves the injectors out of date.
 
-```
-go generate ./...
+```text
 go: -mod may only be set to readonly or vendor when in workspace mode, but it is set to "mod"
-        Remove the -mod flag to use the default readonly value,
-        or set GOWORK=off to disable workspace mode.
-xxx/xxx/wire_gen.go:3: running "go": exit status 1
+	Remove the -mod flag to use the default readonly value,
+	or set GOWORK=off to disable workspace mode.
+cmd/demo1kratos/wire_gen.go:3: running "go": exit status 1
 ```
 
-Wire generates code with this directive that conflicts with workspace mode:
-```go
-//go:generate go run -mod=mod github.com/google/wire/cmd/wire
-//go:build !wireinject
-// +build !wireinject
-```
+kratos-wire uses [Google Wire v0.7.0's generation code](https://github.com/google/wire/tree/v0.7.0/internal/wire) and emits a directive that lets `go generate ./...` update the injectors in workspace mode.
 
-## Solution
+## Setup
 
-Auto removes the `-mod=mod` flag from Wire-generated files, making them workspace-compatible:
-```go
-//go:generate go run github.com/google/wire/cmd/wire
-```
-
-## Wire Status (2025)
-
-- Latest version: v0.7.0 (August 22, 2025)
-- Repo: Archived, read-access-mode (August 25, 2025)
-- Workspace issue: NOT fixed (PR #410 remains open)
-- This package remains needed as Wire won't receive more updates
-
-## Installation
+Run this command and make sure `wirekratos` is on `PATH` in both development and CI.
 
 ```bash
 go install github.com/yylego/kratos-wire/cmd/wirekratos@latest
 ```
 
-## Usage
+## First run
 
-### Auto mode (Kratos projects)
-```bash
-wirekratos -framework=kratos
-```
-Auto detects `cmd/PROJECT_NAME/wire_gen.go` in Kratos projects.
+Use `wire.NewSet` from `github.com/google/wire` to group providers and `wire.Build` to declare dependencies. Run this command at the app module root, replacing `./cmd/myapp` with the package that contains `wire.Build`.
 
-### Relative path mode
 ```bash
-wirekratos -name=cmd/myproject/wire_gen.go
+wirekratos gen ./cmd/myapp
 ```
 
-### Absolute path mode
-```bash
-wirekratos -path=/absolute/path/to/wire_gen.go
+- To generate code in the current package, run `wirekratos gen`.
+- To scan the entire module, run `wirekratos gen ./...`.
+- To set build tags, run `wirekratos gen -tags prod ./cmd/myapp`. The generated directive keeps the tags.
+
+## Regenerate code
+
+`wirekratos` assembles the injectors and the generation directive before writing them to `wire_gen.go` in each target package. With no build tags, the directive looks like this.
+
+```go
+//go:generate wirekratos gen
 ```
 
-### Debug mode
+Run this command at the app module root to pick up changes to providers and dependencies. Go resolves dependencies across modules using the active workspace.
+
 ```bash
-wirekratos -framework=kratos -debug
+go generate ./...
 ```
 
-## Demo Projects
+## Upstream maintenance
 
-Complete demo projects showing integration in production Kratos applications:
+[Google confirms](https://github.com/google/wire/pull/434) that an automated process archived the repo due to lack of maintenance. The bundled Wire source retains its [Apache 2.0 license](internal/wire/LICENSE).
 
-**[kratos-wire-demos](https://github.com/yylego/kratos-wire-demos)** - Full-featured Kratos applications with Wire integration
-
-* [demo1kratos](https://github.com/yylego/kratos-wire-demos/tree/main/demo1kratos) - Basic Kratos project setup
-* [demo2kratos](https://github.com/yylego/kratos-wire-demos/tree/main/demo2kratos) - Advanced Kratos project with workspace
-
-## How It Works
-
-1. Locates `wire_gen.go` file
-2. Checks Wire-generated code signature
-3. Finds the `//go:generate` directive (line 3)
-4. Removes `-mod=mod` flag if present
-5. Keeps everything else unchanged
+Before each release, check the archive status and upstream releases. If maintenance resumes, compare changes in `internal/wire`. If Wire gains workspace support, test a fresh run, rename a provider in a second module and repeat generation before deciding if the bundled code can be removed.
 
 <!-- TEMPLATE (EN) BEGIN: STANDARD PROJECT FOOTER -->
-<!-- VERSION 2025-11-22 10:00:00.000000 +0000 UTC -->
+<!-- VERSION 2025-11-25 03:52:28.131064 +0000 UTC -->
 
 ## 📄 License
 
@@ -115,7 +93,7 @@ Contributions are welcome! Report bugs, suggest features, and contribute code:
 - 💡 **Fresh ideas?** Create an issue to discuss
 - 📖 **Documentation confusing?** Report it so we can improve
 - 🚀 **Need new features?** Share the use cases to help us understand requirements
-- ⚡ **Performance issue?** Help us optimize via reporting slow operations
+- ⚡ **Performance issue?** Help us optimize through reporting slow operations
 - 🔧 **Configuration problem?** Ask questions about complex setups
 - 📢 **Follow project progress?** Watch the repo to get new releases and features
 - 🌟 **Success stories?** Share how this package improved the workflow
@@ -128,14 +106,14 @@ Contributions are welcome! Report bugs, suggest features, and contribute code:
 New code contributions, follow this process:
 
 1. **Fork**: Fork the repo on GitHub (using the webpage UI).
-2. **Clone**: Clone the forked project (`git clone https://github.com/yourname/kratos-wire.git`).
-3. **Navigate**: Navigate to the cloned project (`cd kratos-wire`)
+2. **Clone**: Clone the forked project (`git clone https://github.com/yourname/repo-name.git`).
+3. **Navigate**: Navigate to the cloned project (`cd repo-name`)
 4. **Branch**: Create a feature branch (`git checkout -b feature/xxx`).
-5. **Code**: Implement the changes with comprehensive tests
+5. **Code**: Implement the changes, with tests on the main use cases
 6. **Testing**: (Golang project) Ensure tests pass (`go test ./...`) and follow Go code style conventions
-7. **Documentation**: Update documentation to support client-facing changes and use significant commit messages
+7. **Documentation**: Update documentation to support client-facing changes
 8. **Stage**: Stage changes (`git add .`)
-9. **Commit**: Commit changes (`git commit -m "Add feature xxx"`) ensuring backward compatible code
+9. **Commit**: Commit changes (`git commit -m "Add feature xxx"`)
 10. **Push**: Push to the branch (`git push origin feature/xxx`).
 11. **PR**: Open a merge request on GitHub (on the GitHub webpage) with detailed description.
 
@@ -149,17 +127,11 @@ Welcome to contribute to this project via submitting merge requests and reportin
 
 **Project Support:**
 
-- ⭐ **Give GitHub stars** if this project helps
+- ⭐ **Give GitHub stars** if this project helps you
 - 🤝 **Share with teammates** and (golang) programming friends
 - 📝 **Write tech blogs** about development tools and workflows - we provide content writing support
 - 🌟 **Join the ecosystem** - committed to supporting open source and the (golang) development scene
 
 **Have Fun Coding with this package!** 🎉🎉🎉
 
-<!-- TEMPLATE (EN) END: STANDARD PROJECT FOOTER -->
-
----
-
-## GitHub Stars
-
-[![Stargazers](https://starchart.cc/yylego/kratos-wire.svg?variant=adaptive)](https://starchart.cc/yylego/kratos-wire)
+<!-- TEMPLATE (EN) CLOSE: STANDARD PROJECT FOOTER -->
